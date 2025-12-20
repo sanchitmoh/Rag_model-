@@ -7,7 +7,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 # API Keys
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "AIzaSyDYwE5NypTk6OQ3K_jle2p8wdgcu1XvjiY")
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 
 # Embedding Model
 EMBEDDING_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
