@@ -56,12 +56,12 @@ cd RagModel
 pip install -r requirements.txt
 ```
 
-### 2. (Optional) Set up OpenAI API
+### 2. (Optional) Set up Gemini API
 
 For LLM fallback functionality, create a `.env` file:
 
 ```bash
-OPENAI_API_KEY=your_api_key_here
+GEMINI_API_KEY=your_api_key_here
 ```
 
 ### 3. Initialize Database
@@ -107,7 +107,7 @@ Each sign in the database contains:
 
 - **Vector Database**: ChromaDB
 - **Embeddings**: Sentence Transformers (all-MiniLM-L6-v2)
-- **LLM**: OpenAI GPT-3.5 (optional)
+- **LLM**: Gemini (optional)
 - **Web Framework**: Streamlit
 - **Python**: 3.8+
 

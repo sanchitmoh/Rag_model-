@@ -231,22 +231,22 @@ TOP_K_RESULTS = 3
 SIMILARITY_THRESHOLD = 0.6
 
 # LLM Settings (Optional)
-LLM_MODEL = "gpt-3.5-turbo"
+LLM_MODEL = "gemini-1.5-flash"
 LLM_TEMPERATURE = 0.3
 ```
 
-## 🔑 Optional: OpenAI API Setup
+## 🔑 Optional: Gemini API Setup
 
 For LLM fallback functionality:
 
 1. Create a `.env` file:
 ```bash
-OPENAI_API_KEY=your_openai_api_key_here
+GEMINI_API_KEY=your_gemini_api_key_here
 ```
 
-2. The system will automatically use OpenAI for explaining missing signs
+2. The system will automatically use Gemini for explaining missing signs
 
-Without OpenAI API:
+Without Gemini API:
 - System still works fully
 - Missing signs get basic fallback responses
 - No external API calls needed

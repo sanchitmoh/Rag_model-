@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import config
 from rag_engine import get_rag_engine
+from pathlib import Path
 
 # Page configuration
 st.set_page_config(
@@ -86,15 +87,22 @@ def display_sign_result(result: dict, index: int):
         col1, col2 = st.columns([1, 3])
         
         with col1:
-            # Display illustration
             if result.get('illustration_url'):
-                if result['illustration_url'].startswith('http'):
+                media_path = result['illustration_url']
+                if media_path.startswith('http'):
                     try:
-                        st.image(result['illustration_url'], width=200)
-                    except:
+                        st.image(media_path, width=200)
+                    except Exception:
                         st.info(f"🖼️ {result['type'].upper()}")
                 else:
-                    st.info(f"🖼️ {result['type'].upper()}\n\n{result['illustration_url']}")
+                    local_path = Path(media_path)
+                    if local_path.exists():
+                        if local_path.suffix.lower() in {'.mp4', '.mov'}:
+                            st.video(str(local_path))
+                        else:
+                            st.image(str(local_path), width=200)
+                    else:
+                        st.info(f"🖼️ {result['type'].upper()}\n\n{media_path}")
         
         with col2:
             st.markdown(f"**Gloss:** `{result['gloss']}`")
@@ -345,7 +353,7 @@ def main():
         
         - **Vector Database:** ChromaDB
         - **Embeddings:** Sentence Transformers
-        - **LLM Fallback:** OpenAI GPT (optional)
+        - **LLM Fallback:** Gemini (optional)
         - **Web Interface:** Streamlit
         
         ### 📝 Supported Languages

@@ -17,11 +17,15 @@ class SignLanguageVectorStore:
         """Initialize ChromaDB vector store"""
         print(f"Initializing vector store at: {persist_directory}")
         
-        # Initialize ChromaDB client
-        self.client = chromadb.Client(Settings(
-            persist_directory=persist_directory,
-            anonymized_telemetry=False
-        ))
+        # Initialize ChromaDB client (persistent)
+        try:
+            self.client = chromadb.PersistentClient(path=persist_directory)
+        except Exception:
+            # Fallback for older chromadb versions
+            self.client = chromadb.Client(Settings(
+                persist_directory=persist_directory,
+                anonymized_telemetry=False
+            ))
         
         # Get or create collection
         self.collection = self.client.get_or_create_collection(

@@ -14,7 +14,7 @@ pip install -r requirements.txt
 - ChromaDB (vector database)
 - Sentence Transformers (embeddings)
 - Streamlit (web interface)
-- OpenAI (optional LLM)
+- Gemini (optional LLM)
 
 ### Step 2: Initialize Database (30 sec)
 
@@ -124,14 +124,14 @@ ISL, ASL, BSL ready
 
 ---
 
-## 🔧 Optional: OpenAI Setup
+## 🔧 Optional: Gemini Setup
 
 Want AI-powered explanations for missing signs?
 
-1. Get API key: https://platform.openai.com/
+1. Get API key: https://ai.google.dev/
 2. Create `.env` file:
 ```bash
-OPENAI_API_KEY=sk-your-key-here
+GEMINI_API_KEY=your-key-here
 ```
 3. Restart app
 

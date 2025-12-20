@@ -53,7 +53,7 @@ This is a complete **Retrieval-Augmented Generation (RAG)** system for sign lang
 | `vector_store.py` | Vector database | ~300 | ChromaDB operations, search, CRUD |
 | `embeddings.py` | Embedding generation | ~80 | Sentence Transformers integration |
 | `text_to_gloss.py` | NLP conversion | ~280 | Text → Gloss mapping, 200+ words |
-| `llm_fallback.py` | AI fallback | ~180 | OpenAI integration, basic fallback |
+| `llm_fallback.py` | AI fallback | ~180 | Gemini integration, basic fallback |
 | `config.py` | Configuration | ~40 | All settings and constants |
 
 ### User Interfaces
@@ -95,8 +95,8 @@ This is a complete **Retrieval-Augmented Generation (RAG)** system for sign lang
 - **Quality**: Good for semantic similarity
 
 ### LLM (Optional)
-- **Provider**: OpenAI
-- **Model**: GPT-3.5-turbo
+- **Provider**: Gemini
+- **Model**: gemini-1.5-flash
 - **Purpose**: Fallback explanations for missing signs
 - **Fallback**: Basic rule-based responses if no API key
 
@@ -147,7 +147,7 @@ This is a complete **Retrieval-Augmented Generation (RAG)** system for sign lang
 - **Smart fallback**: AI explanations when signs missing
 - **Alternative suggestions**: Related signs from database
 - **Handshape hints**: Common patterns for sign types
-- **Graceful degradation**: Works without OpenAI API
+- **Graceful degradation**: Works without Gemini API
 
 ### 4. Web Interface
 - **Search Tab**: Natural language → signs
@@ -297,15 +297,15 @@ DEFAULT_LANGUAGE = "ISL"        # Default sign language
 SUPPORTED_LANGUAGES = [...]     # Available languages
 
 # LLM
-LLM_MODEL = "gpt-3.5-turbo"    # OpenAI model
-LLM_TEMPERATURE = 0.3          # Creativity level
+LLM_MODEL = "gemini-1.5-flash"    # Gemini model
+LLM_TEMPERATURE = 0.3             # Creativity level
 ```
 
 ## 🔐 Security & Privacy
 
 - **Local First**: Runs entirely on your machine
 - **No Data Tracking**: No telemetry or analytics
-- **API Key Optional**: OpenAI key only for LLM fallback
+- **API Key Optional**: Gemini key only for LLM fallback
 - **Open Source**: Full code transparency
 
 ## 🌟 Future Enhancements
@@ -393,7 +393,7 @@ pip install -r requirements.txt --upgrade
 - Use better embedding model
 
 **LLM Not Working**
-- Check OpenAI API key in `.env`
+- Check Gemini API key in `.env`
 - System works without LLM (basic fallback)
 
 ## 📊 Project Statistics
@@ -424,7 +424,7 @@ pip install -r requirements.txt --upgrade
 - Sentence Transformers
 - ChromaDB
 - Streamlit
-- OpenAI API
+- Gemini API
 
 ## 🏆 Achievements
 

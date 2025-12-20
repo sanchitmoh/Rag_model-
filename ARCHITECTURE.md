@@ -46,7 +46,7 @@
                             │   RETURN     │    │    │  LLM FALLBACK│
                             │ ILLUSTRATION │    │    │ llm_fallback │
                             │              │    │    │              │
-                            │ • Metadata   │    │    │ • OpenAI GPT │
+                            │ • Metadata   │    │    │ • Gemini LLM │
                             │ • Image URL  │    │    │ • Explain    │
                             │ • Details    │    │    │ • Suggest    │
                             └──────────────┘    │    └──────────────┘
@@ -166,8 +166,8 @@ chroma_db/
 
 **Flow:**
 ```python
-if OPENAI_API_KEY exists:
-    → Call GPT-3.5-turbo
+if GEMINI_API_KEY exists:
+    → Call Gemini
     → Parse JSON response
     → Return structured explanation
 else:
@@ -285,11 +285,11 @@ else:
 
 ```python
 # API Keys
-OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 
 # Models
 EMBEDDING_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
-LLM_MODEL = "gpt-3.5-turbo"
+LLM_MODEL = "gemini-1.5-flash"
 
 # Database
 CHROMA_PERSIST_DIR = "./chroma_db"
@@ -368,7 +368,7 @@ Where:
 - User data never leaves the machine
 
 ### API Keys
-- Optional OpenAI key stored in `.env`
+- Optional Gemini key stored in `.env`
 - Not required for core functionality
 - Never logged or transmitted
 
@@ -483,7 +483,7 @@ CMD ["streamlit", "run", "app.py"]
 | **Backend** | Python 3.8+ | Core logic |
 | **Vector DB** | ChromaDB | Similarity search |
 | **Embeddings** | Sentence Transformers | Text → Vectors |
-| **LLM** | OpenAI GPT | Fallback explanations |
+| **LLM** | Gemini | Fallback explanations |
 | **Storage** | SQLite (via ChromaDB) | Metadata |
 
 ---

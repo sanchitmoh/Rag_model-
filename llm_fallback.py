@@ -5,12 +5,20 @@ Provides LLM-based responses when signs are not found in the vector database
 from typing import Dict, Optional, List
 import config
 
+USE_NEW_GENAI = False
+GENAI_AVAILABLE = False
+
 try:
-    from openai import OpenAI
-    OPENAI_AVAILABLE = True
+    from google import genai as genai_new
+    USE_NEW_GENAI = True
+    GENAI_AVAILABLE = True
 except ImportError:
-    OPENAI_AVAILABLE = False
-    print("OpenAI library not available. LLM fallback will provide basic responses.")
+    try:
+        import google.generativeai as genai_old
+        GENAI_AVAILABLE = True
+    except ImportError:
+        GENAI_AVAILABLE = False
+        print("Gemini library not available. LLM fallback will provide basic responses.")
 
 
 class LLMFallback:
@@ -18,14 +26,20 @@ class LLMFallback:
     
     def __init__(self):
         """Initialize the LLM client"""
-        self.openai_available = OPENAI_AVAILABLE and config.OPENAI_API_KEY
-        
-        if self.openai_available:
-            self.client = OpenAI(api_key=config.OPENAI_API_KEY)
-            print("LLM fallback initialized with OpenAI")
+        self.gemini_available = GENAI_AVAILABLE and config.GEMINI_API_KEY
+        self.use_new_genai = USE_NEW_GENAI
+
+        if self.gemini_available:
+            if self.use_new_genai:
+                self.client = genai_new.Client(api_key=config.GEMINI_API_KEY)
+                print("LLM fallback initialized with Gemini (google.genai)")
+            else:
+                genai_old.configure(api_key=config.GEMINI_API_KEY)
+                self.client = genai_old.GenerativeModel(config.LLM_MODEL)
+                print("LLM fallback initialized with Gemini (google.generativeai)")
         else:
             self.client = None
-            print("LLM fallback initialized in basic mode (no OpenAI API)")
+            print("LLM fallback initialized in basic mode (no Gemini API)")
     
     def generate_sign_explanation(self, gloss: str, language: str = config.DEFAULT_LANGUAGE) -> Dict[str, str]:
         """
@@ -38,14 +52,14 @@ class LLMFallback:
         Returns:
             Dictionary with explanation and suggestions
         """
-        if self.openai_available and self.client:
-            return self._generate_with_openai(gloss, language)
+        if self.gemini_available and self.client:
+            return self._generate_with_gemini(gloss, language)
         else:
             return self._generate_basic_response(gloss, language)
     
-    def _generate_with_openai(self, gloss: str, language: str) -> Dict[str, str]:
-        """Generate explanation using OpenAI API"""
-        prompt = f"""You are a sign language expert. A user is looking for the sign "{gloss}" in {language} (sign language).
+    def _generate_with_gemini(self, gloss: str, language: str) -> Dict[str, str]:
+        """Generate explanation using Gemini API"""
+        prompt = f"""You are a sign language expert. A user is looking for the sign \"{gloss}\" in {language} (sign language).
 The sign is not currently in our database.
 
 Please provide:
@@ -53,32 +67,45 @@ Please provide:
 2. Any alternative signs or glosses that could convey a similar meaning
 3. Common handshapes or movements that might be involved
 
-Keep the response concise and helpful. Format as JSON with keys: explanation, alternatives, handshape_info"""
+Respond in JSON with keys: explanation (string), alternatives (array of strings), handshape_info (string)."""
 
         try:
-            response = self.client.chat.completions.create(
-                model=config.LLM_MODEL,
-                messages=[
-                    {"role": "system", "content": "You are a helpful sign language assistant."},
-                    {"role": "user", "content": prompt}
-                ],
-                temperature=config.LLM_TEMPERATURE,
-                max_tokens=config.MAX_TOKENS
-            )
-            
-            content = response.choices[0].message.content
-            
-            # Try to parse as JSON, fallback to plain text
+            if self.use_new_genai:
+                response = self.client.models.generate_content(
+                    model=config.LLM_MODEL,
+                    contents=f"You are a helpful sign language assistant.\n\n{prompt}",
+                    generation_config={
+                        "temperature": config.LLM_TEMPERATURE,
+                        "max_output_tokens": config.MAX_TOKENS,
+                    },
+                )
+                content = response.text or ""
+            else:
+                response = self.client.generate_content(
+                    [
+                        "You are a helpful sign language assistant.",
+                        prompt
+                    ],
+                    generation_config={
+                        "temperature": config.LLM_TEMPERATURE,
+                        "max_output_tokens": config.MAX_TOKENS,
+                    },
+                )
+                content = response.text or ""
+
+            if not content:
+                return self._generate_basic_response(gloss, language)
+
             try:
                 import json
                 result = json.loads(content)
-            except:
+            except Exception:
                 result = {
                     "explanation": content,
                     "alternatives": [],
                     "handshape_info": ""
                 }
-            
+
             return {
                 "gloss": gloss,
                 "language": language,
@@ -88,9 +115,9 @@ Keep the response concise and helpful. Format as JSON with keys: explanation, al
                 "handshape_info": result.get("handshape_info", ""),
                 "source": "LLM"
             }
-            
+
         except Exception as e:
-            print(f"Error calling OpenAI API: {e}")
+            print(f"Error calling Gemini API: {e}")
             return self._generate_basic_response(gloss, language)
     
     def _generate_basic_response(self, gloss: str, language: str) -> Dict[str, str]:
