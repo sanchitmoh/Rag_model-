@@ -452,3 +452,4 @@ This project is for educational purposes. Sign language data should be used resp
 *Last Updated: December 2025*
 *Version: 1.0.0*
 
+

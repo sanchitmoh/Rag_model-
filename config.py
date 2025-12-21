@@ -33,3 +33,4 @@ SIMILARITY_THRESHOLD = 0.6
 DATA_DIR = "./data"
 ILLUSTRATIONS_DIR = "./data/illustrations"
 
+

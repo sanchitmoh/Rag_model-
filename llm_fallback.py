@@ -194,3 +194,4 @@ def get_llm_fallback() -> LLMFallback:
         _llm_fallback = LLMFallback()
     return _llm_fallback
 
+

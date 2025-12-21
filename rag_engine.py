@@ -59,42 +59,77 @@ class SignLanguageRAG:
         gloss_string = ' '.join(glosses)
         print(f"Glosses: {gloss_string}")
         
-        # Step 2 & 3: Search for each gloss in vector database
+        # Step 2 & 3: Search for each gloss in vector database (optimized batch search)
         print("\nStep 2 & 3: Vector Search")
         results = []
         fallbacks = []
         
-        for gloss in glosses:
-            print(f"\nSearching for: {gloss}")
-            
-            # Search in vector store
-            matches = self.vector_store.search(
-                query=gloss,
+        # Use batch search for better performance when multiple glosses
+        if len(glosses) > 1:
+            # Batch search for all glosses at once
+            batch_results = self.vector_store.batch_search(
+                queries=glosses,
                 top_k=top_k,
                 language=language
             )
             
-            if matches and matches[0]['similarity'] >= config.SIMILARITY_THRESHOLD:
-                # Found good match(es)
-                print(f"✓ Found {len(matches)} match(es)")
-                for i, match in enumerate(matches):
-                    print(f"  {i+1}. {match['gloss']} (similarity: {match['similarity']:.3f})")
-                    results.append({
+            for gloss, matches in zip(glosses, batch_results):
+                print(f"\nSearching for: {gloss}")
+                
+                if matches and matches[0]['similarity'] >= config.SIMILARITY_THRESHOLD:
+                    # Found good match(es)
+                    print(f"✓ Found {len(matches)} match(es)")
+                    for i, match in enumerate(matches):
+                        print(f"  {i+1}. {match['gloss']} (similarity: {match['similarity']:.3f})")
+                        results.append({
+                            'query_gloss': gloss,
+                            'matched': True,
+                            **match
+                        })
+                else:
+                    # Not found or low similarity - use LLM fallback
+                    print(f"✗ Not found in database (using LLM fallback)")
+                    fallback_response = self.llm_fallback.generate_sign_explanation(
+                        gloss, language
+                    )
+                    fallbacks.append({
                         'query_gloss': gloss,
-                        'matched': True,
-                        **match
+                        'matched': False,
+                        **fallback_response
                     })
-            else:
-                # Not found or low similarity - use LLM fallback
-                print(f"✗ Not found in database (using LLM fallback)")
-                fallback_response = self.llm_fallback.generate_sign_explanation(
-                    gloss, language
+        else:
+            # Single gloss - use regular search
+            for gloss in glosses:
+                print(f"\nSearching for: {gloss}")
+                
+                # Search in vector store
+                matches = self.vector_store.search(
+                    query=gloss,
+                    top_k=top_k,
+                    language=language
                 )
-                fallbacks.append({
-                    'query_gloss': gloss,
-                    'matched': False,
-                    **fallback_response
-                })
+                
+                if matches and matches[0]['similarity'] >= config.SIMILARITY_THRESHOLD:
+                    # Found good match(es)
+                    print(f"✓ Found {len(matches)} match(es)")
+                    for i, match in enumerate(matches):
+                        print(f"  {i+1}. {match['gloss']} (similarity: {match['similarity']:.3f})")
+                        results.append({
+                            'query_gloss': gloss,
+                            'matched': True,
+                            **match
+                        })
+                else:
+                    # Not found or low similarity - use LLM fallback
+                    print(f"✗ Not found in database (using LLM fallback)")
+                    fallback_response = self.llm_fallback.generate_sign_explanation(
+                        gloss, language
+                    )
+                    fallbacks.append({
+                        'query_gloss': gloss,
+                        'matched': False,
+                        **fallback_response
+                    })
         
         # Step 4: Prepare final response
         response = {

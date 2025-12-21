@@ -490,3 +490,4 @@ CMD ["streamlit", "run", "app.py"]
 
 *This architecture supports the core RAG pipeline while remaining simple, maintainable, and extensible.*
 
+

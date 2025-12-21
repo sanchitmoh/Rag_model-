@@ -1,6 +1,6 @@
 """
-Vector Store Module
-Manages the ChromaDB vector database for sign language illustrations
+Optimized Vector Store Module
+Manages the ChromaDB vector database with caching and optimized search
 """
 import chromadb
 from chromadb.config import Settings
@@ -9,9 +9,12 @@ import numpy as np
 import json
 import config
 from embeddings import get_embedding_generator
+import hashlib
+from functools import lru_cache
+import time
 
 class SignLanguageVectorStore:
-    """Vector store for sign language illustrations"""
+    """Vector store for sign language illustrations with optimized search"""
     
     def __init__(self, persist_directory: str = config.CHROMA_PERSIST_DIR):
         """Initialize ChromaDB vector store"""
@@ -27,16 +30,27 @@ class SignLanguageVectorStore:
                 anonymized_telemetry=False
             ))
         
-        # Get or create collection
+        # Get or create collection with optimized settings
         self.collection = self.client.get_or_create_collection(
             name=config.COLLECTION_NAME,
-            metadata={"description": "Sign language illustrations with embeddings"}
+            metadata={"description": "Sign language illustrations with embeddings"},
+            # Optimize for search performance
+            embedding_function=None  # We provide embeddings directly
         )
         
         # Initialize embedding generator
         self.embedding_generator = get_embedding_generator()
         
+        # Search cache for frequently queried glosses
+        self.search_cache: Dict[str, List[Dict[str, Any]]] = {}
+        self.cache_max_size = 1000  # Maximum cached queries
+        
         print(f"Vector store initialized. Collection size: {self.collection.count()}")
+    
+    def _get_cache_key(self, query: str, top_k: int, language: Optional[str]) -> str:
+        """Generate cache key for search query"""
+        key_str = f"{query.lower()}_{top_k}_{language or 'all'}"
+        return hashlib.md5(key_str.encode()).hexdigest()
     
     def add_sign(self, sign_data: Dict[str, Any]) -> str:
         """
@@ -52,7 +66,7 @@ class SignLanguageVectorStore:
         """
         gloss = sign_data['gloss']
         
-        # Generate embedding for the gloss
+        # Generate embedding for the gloss (with caching)
         embedding = self.embedding_generator.generate_embedding(gloss)
         
         # Prepare metadata
@@ -77,11 +91,14 @@ class SignLanguageVectorStore:
             ids=[sign_id]
         )
         
+        # Clear search cache when new data is added
+        self.search_cache.clear()
+        
         return sign_id
     
     def add_signs_batch(self, signs_data: List[Dict[str, Any]]) -> List[str]:
         """
-        Add multiple signs to the vector store
+        Add multiple signs to the vector store with optimized batch processing
         
         Args:
             signs_data: List of sign data dictionaries
@@ -97,8 +114,11 @@ class SignLanguageVectorStore:
         # Extract glosses
         glosses = [sign['gloss'] for sign in signs_data]
         
-        # Generate embeddings in batch
-        embeddings = self.embedding_generator.generate_embeddings(glosses)
+        # Generate embeddings in batch (with caching)
+        embeddings = self.embedding_generator.generate_embeddings(
+            glosses,
+            batch_size=32  # Optimized batch size
+        )
         
         # Prepare data for batch insertion
         ids = []
@@ -125,7 +145,7 @@ class SignLanguageVectorStore:
             metadatas.append(metadata)
             documents.append(gloss)
         
-        # Add to collection
+        # Add to collection in batch
         self.collection.add(
             embeddings=embeddings.tolist(),
             metadatas=metadatas,
@@ -133,23 +153,36 @@ class SignLanguageVectorStore:
             ids=ids
         )
         
+        # Clear search cache when new data is added
+        self.search_cache.clear()
+        
         print(f"Successfully added {len(signs_data)} signs")
         return ids
     
     def search(self, query: str, top_k: int = config.TOP_K_RESULTS, 
-               language: Optional[str] = None) -> List[Dict[str, Any]]:
+               language: Optional[str] = None, use_cache: bool = True) -> List[Dict[str, Any]]:
         """
-        Search for signs matching the query
+        Optimized search for signs matching the query with caching
         
         Args:
             query: Search query (text or gloss)
             top_k: Number of top results to return
             language: Filter by language (optional)
+            use_cache: Whether to use search cache
             
         Returns:
             List of matching signs with metadata and similarity scores
         """
-        # Generate query embedding
+        if not query or not query.strip():
+            return []
+        
+        # Check cache
+        if use_cache:
+            cache_key = self._get_cache_key(query, top_k, language)
+            if cache_key in self.search_cache:
+                return self.search_cache[cache_key]
+        
+        # Generate query embedding (with caching)
         query_embedding = self.embedding_generator.generate_embedding(query)
         
         # Prepare where clause for language filter
@@ -157,10 +190,10 @@ class SignLanguageVectorStore:
         if language:
             where_clause = {"language": language}
         
-        # Search in collection
+        # Search in collection with optimized parameters
         results = self.collection.query(
             query_embeddings=[query_embedding.tolist()],
-            n_results=top_k,
+            n_results=min(top_k * 2, 20),  # Get more results for better filtering
             where=where_clause
         )
         
@@ -168,21 +201,96 @@ class SignLanguageVectorStore:
         formatted_results = []
         if results['ids'] and len(results['ids'][0]) > 0:
             for i in range(len(results['ids'][0])):
-                result = {
-                    'id': results['ids'][0][i],
-                    'gloss': results['metadatas'][0][i]['gloss'],
-                    'language': results['metadatas'][0][i]['language'],
-                    'illustration_url': results['metadatas'][0][i]['illustration_url'],
-                    'type': results['metadatas'][0][i]['type'],
-                    'handshape': results['metadatas'][0][i].get('handshape', ''),
-                    'motion': results['metadatas'][0][i].get('motion', ''),
-                    'description': results['metadatas'][0][i].get('description', ''),
-                    'similarity': 1 - results['distances'][0][i],  # Convert distance to similarity
-                    'distance': results['distances'][0][i]
-                }
-                formatted_results.append(result)
+                distance = results['distances'][0][i]
+                similarity = 1 - distance  # Convert distance to similarity
+                
+                # Filter by similarity threshold
+                if similarity >= config.SIMILARITY_THRESHOLD:
+                    result = {
+                        'id': results['ids'][0][i],
+                        'gloss': results['metadatas'][0][i]['gloss'],
+                        'language': results['metadatas'][0][i]['language'],
+                        'illustration_url': results['metadatas'][0][i]['illustration_url'],
+                        'type': results['metadatas'][0][i]['type'],
+                        'handshape': results['metadatas'][0][i].get('handshape', ''),
+                        'motion': results['metadatas'][0][i].get('motion', ''),
+                        'description': results['metadatas'][0][i].get('description', ''),
+                        'similarity': similarity,
+                        'distance': distance
+                    }
+                    formatted_results.append(result)
+        
+        # Sort by similarity (descending) and limit to top_k
+        formatted_results.sort(key=lambda x: x['similarity'], reverse=True)
+        formatted_results = formatted_results[:top_k]
+        
+        # Cache result
+        if use_cache and len(self.search_cache) < self.cache_max_size:
+            cache_key = self._get_cache_key(query, top_k, language)
+            self.search_cache[cache_key] = formatted_results
         
         return formatted_results
+    
+    def batch_search(self, queries: List[str], top_k: int = config.TOP_K_RESULTS,
+                    language: Optional[str] = None) -> List[List[Dict[str, Any]]]:
+        """
+        Batch search for multiple queries efficiently
+        
+        Args:
+            queries: List of search queries
+            top_k: Number of top results per query
+            language: Filter by language (optional)
+            
+        Returns:
+            List of result lists, one per query
+        """
+        if not queries:
+            return []
+        
+        # Generate embeddings for all queries in batch
+        query_embeddings = self.embedding_generator.generate_embeddings(queries)
+        
+        # Prepare where clause
+        where_clause = None
+        if language:
+            where_clause = {"language": language}
+        
+        # Batch query
+        results = self.collection.query(
+            query_embeddings=query_embeddings.tolist(),
+            n_results=min(top_k * 2, 20),
+            where=where_clause
+        )
+        
+        # Format results for each query
+        all_results = []
+        for query_idx in range(len(queries)):
+            formatted_results = []
+            if results['ids'] and len(results['ids'][query_idx]) > 0:
+                for i in range(len(results['ids'][query_idx])):
+                    distance = results['distances'][query_idx][i]
+                    similarity = 1 - distance
+                    
+                    if similarity >= config.SIMILARITY_THRESHOLD:
+                        result = {
+                            'id': results['ids'][query_idx][i],
+                            'gloss': results['metadatas'][query_idx][i]['gloss'],
+                            'language': results['metadatas'][query_idx][i]['language'],
+                            'illustration_url': results['metadatas'][query_idx][i]['illustration_url'],
+                            'type': results['metadatas'][query_idx][i]['type'],
+                            'handshape': results['metadatas'][query_idx][i].get('handshape', ''),
+                            'motion': results['metadatas'][query_idx][i].get('motion', ''),
+                            'description': results['metadatas'][query_idx][i].get('description', ''),
+                            'similarity': similarity,
+                            'distance': distance
+                        }
+                        formatted_results.append(result)
+            
+            formatted_results.sort(key=lambda x: x['similarity'], reverse=True)
+            formatted_results = formatted_results[:top_k]
+            all_results.append(formatted_results)
+        
+        return all_results
     
     def get_sign_by_gloss(self, gloss: str, language: str = config.DEFAULT_LANGUAGE) -> Optional[Dict[str, Any]]:
         """
@@ -221,6 +329,7 @@ class SignLanguageVectorStore:
     def delete_sign(self, sign_id: str):
         """Delete a sign from the vector store"""
         self.collection.delete(ids=[sign_id])
+        self.search_cache.clear()  # Clear cache when data changes
     
     def clear_all(self):
         """Clear all signs from the vector store"""
@@ -229,6 +338,7 @@ class SignLanguageVectorStore:
             name=config.COLLECTION_NAME,
             metadata={"description": "Sign language illustrations with embeddings"}
         )
+        self.search_cache.clear()
         print("Vector store cleared")
     
     def get_count(self) -> int:
@@ -255,6 +365,18 @@ class SignLanguageVectorStore:
                 signs.append(sign)
         
         return signs
+    
+    def clear_search_cache(self):
+        """Clear the search cache"""
+        self.search_cache.clear()
+        print("Search cache cleared")
+    
+    def get_cache_stats(self) -> Dict[str, int]:
+        """Get cache statistics"""
+        return {
+            "search_cache_size": len(self.search_cache),
+            "max_cache_size": self.cache_max_size
+        }
 
 
 # Global instance
@@ -266,4 +388,3 @@ def get_vector_store() -> SignLanguageVectorStore:
     if _vector_store is None:
         _vector_store = SignLanguageVectorStore()
     return _vector_store
-
